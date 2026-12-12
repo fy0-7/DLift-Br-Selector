@@ -28,9 +28,16 @@
   .field+.field{margin-top:14px}
   .empty{text-align:center;color:var(--mid);padding:28px 10px;font-size:15px}
   .drive{display:flex;gap:14px;align-items:center}
-  .photo{width:92px;height:92px;border-radius:12px;background:var(--light);flex:none;display:flex;
+  .photo{width:116px;height:116px;border:1px solid var(--light);border-radius:12px;background:var(--light);flex:none;display:flex;
     align-items:center;justify-content:center;overflow:hidden}
-  .photo img{width:100%;height:100%;object-fit:contain}
+  .photo img{width:100%;height:100%;object-fit:contain;background:#fff}
+  .seg{display:flex;background:var(--light);border-radius:10px;padding:4px;gap:4px}
+  .seg button{flex:1;border:0;background:transparent;font:inherit;font-size:16px;font-weight:700;color:var(--dark);
+    padding:11px 6px;border-radius:8px}
+  .seg button.on{background:var(--red);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .alt-tag{display:inline-block;background:var(--navy);color:#fff;font-size:11px;font-weight:800;border-radius:5px;
+    padding:2px 7px;margin-left:6px;vertical-align:middle;text-transform:uppercase;letter-spacing:.04em}
+  .same{font-size:13px;color:var(--mid);font-weight:600;margin-top:4px}
   .photo .ph{font-weight:900;color:var(--navy);font-size:13px;text-align:center;line-height:1.2;padding:6px}
   .photo .ph span{display:block;width:26px;height:4px;background:var(--red);margin:6px auto 0}
   .dname{font-size:20px;font-weight:800;color:var(--navy)}
@@ -74,6 +81,13 @@
       <label for="size">Drive size (kW)</label>
       <select id="size" disabled><option value="">Choose a drive first</option></select>
     </div>
+    <div class="field">
+      <label>Braking resistor</label>
+      <div class="seg" id="mode">
+        <button type="button" data-m="std" class="on">Standard</button>
+        <button type="button" data-m="alt">Alternative</button>
+      </div>
+    </div>
   </div>
   <div id="out"><div class="card empty">Pick a drive and its size to see the braking resistor, wiring and notes.</div></div>
 </main>
@@ -103,6 +117,12 @@ driveSel.onchange = () => {
   render();
 };
 sizeSel.onchange = render;
+let mode = 'std';
+document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
+  mode = b.dataset.m;
+  document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('on', x === b));
+  render();
+});
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -124,12 +144,19 @@ function drawPar2(ohm) {
     ${box(260, 30, 260, 80, ohm + ' Ohm')}${box(260, 220, 260, 80, ohm + ' Ohm')}
     ${term(110, 165, '( + )', 'end')}${term(670, 165, '( PB )', 'start')}</svg>`;
 }
-const PICS = ['par2-20-ser-10', 'par4-85', 'par2-60', 'ser2-10', 'ser2-40', 'ser2-60'];
+function drawSer2(ohm) {
+  return `<svg viewBox="0 0 860 140" xmlns="http://www.w3.org/2000/svg">
+    <path d="M100 70H150M390 70H470M710 70H760" stroke="#000" stroke-width="5"/>
+    ${box(150, 30, 240, 80, ohm + ' Ohm')}${box(470, 30, 240, 80, ohm + ' Ohm')}
+    ${term(90, 70, '( + )', 'end')}${term(770, 70, '( PB )', 'start')}</svg>`;
+}
+const PICS = ['par2-20-ser-10', 'par2-60', 'par2-88', 'par3-88', 'par4-85', 'par4-88', 'ser2-10', 'ser2-40', 'ser2-60', 'sp4-20'];
 function diagram(key) {
   let html;
   if (PICS.includes(key)) html = `<img src="img/${key}.png" alt="Wiring diagram">`;
   else if (key.startsWith('single-')) html = drawSingle(key.split('-')[1]);
   else if (key.startsWith('par2-')) html = drawPar2(key.split('-')[1]);
+  else if (key.startsWith('ser2-')) html = drawSer2(key.split('-')[1]);
   else return '';
   return `<div class="diagram" onclick="zoom(this)">${html}<div class="cap">Wiring between (+) and (PB) · tap to enlarge</div></div>`;
 }
@@ -138,11 +165,14 @@ function zoom(el) {
   $('zoom').classList.add('on');
 }
 
-function brCard(b, hi) {
+function brCard(b, std, hi) {
+  const alt = mode === 'alt';
+  const same = alt && b.br === std.br && b.note === std.note;
   return `<div class="card">
-    <div class="br-h ${hi ? 'hi' : ''}">${hi ? 'More than 7 floors' : '7 floors or less'}
+    <div class="br-h ${hi ? 'hi' : ''}">${hi ? '5 floors and above' : 'Less than 5 floors'}
       <span class="tag">${hi ? 'or speed > 1 m/s' : 'or speed < 1 m/s'}</span></div>
-    <label>Braking resistor (BR)</label>
+    <label>${alt ? 'Alternative BR<span class="alt-tag">Alt</span>' : 'Braking resistor (BR)'}</label>
+    ${same ? '<div class="same">Same as the standard resistor</div>' : ''}
     <div class="br-v">${esc(b.br)}</div>
     ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
     ${diagram(b.diagram)}
@@ -158,7 +188,7 @@ function render() {
   out.innerHTML = `
     <div class="card">
       <div class="drive">
-        <div class="photo"><img src="img/drives/${slug(d.name)}.png" alt=""
+        <div class="photo"><img src="img/drives/${slug(d.name)}.jpg" alt=""
           onerror="this.parentNode.innerHTML='<div class=ph>${esc(d.name)}<span></span></div>'"></div>
         <div><div class="dname">${esc(d.name)}</div><div style="color:var(--mid);font-weight:700">${s.kw} kW</div></div>
       </div>
@@ -167,7 +197,8 @@ function render() {
         <div class="stat"><div class="k">Max output current</div><div class="v">${s.amps.toFixed(1)} <small>A</small></div></div>
       </div>
     </div>
-    ${brCard(s.low, false)}${brCard(s.high, true)}`;
+    ${mode === 'alt' ? brCard(s.lowAlt, s.low, false) + brCard(s.highAlt, s.high, true)
+                     : brCard(s.low, s.low, false) + brCard(s.high, s.high, true)}`;
 }
 </script>
 </body>
